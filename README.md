@@ -1,7 +1,7 @@
 # pickle-jar
-pickle-jar is an alternative to jest-cucumber and and Cucumber.js that runs on top of jest. `pickle-jar`
-allows defining test scnearios using Gherkin language and translates them into define/it blocks that run using jest.
-Compared to jest-cucumber, the output is more explicit and all steps are reperesented by jest describe blocks.
+pickle-jar is an alternative to jest-cucumber and Cucumber.js that runs on top of Jest or Vitest. `pickle-jar`
+allows defining test scenarios using Gherkin language and translates them into describe/it blocks.
+Compared to jest-cucumber, the output is more explicit and all steps are represented by describe blocks.
 
 [//]: <> (start placeholder for auto-badger)
 
@@ -162,10 +162,10 @@ const tagFilter = (tags: string[])=> {
 ```
 There are several builtin tags which are handled differently than custom tags:
 
-* `@skip` - when used, the step and sub-steps are completely skipped (they are handled as Jest `describe.only` or `it.only` calls)
-* `@only` - when used, only the steps and sub-steps are executed (they are handled as Jest `describe.only` or `it.only` calls)
-* `@todo` - when used, the step is marked as a TODO and no step code is executed (they are handled as Jest `it.todo` calls)
-* `@fail` - when used, the step is expected to fail (thye are handled as Jest `it.failed` calls)
+* `@skip` - when used, the step and sub-steps are completely skipped (maps to `describe.skip` or `it.skip`)
+* `@only` - when used, only the steps and sub-steps are executed (maps to `describe.only` or `it.only`)
+* `@todo` - when used, the step is marked as a TODO and no step code is executed (maps to `it.todo`)
+* `@fail` - when used, the step is expected to fail (maps to `it.failing` in Jest or `it.fails` in Vitest)
 
 ## Jest configuration
 Create a `jest.config.js` file in the project root (or update the existing one) to match the `runner.ts` file:
@@ -183,3 +183,64 @@ module.exports = {
     coverageDirectory: '../coverage/',
 };
 ```
+
+## Using with Vitest
+
+pickle-jar supports Vitest as an alternative to Jest. To use Vitest, pass the `vitestAdapter` in the options:
+
+### Install dependencies
+```shell
+npm install vitest --dev
+```
+
+### Update runner.ts for Vitest
+```ts
+import {StepDefinition, testRunner, vitestAdapter} from "pickle-jar";
+
+interface World {
+    password: string | undefined;
+    grantedAccess: boolean;
+}
+
+const stepDefinitions: StepDefinition<World>[] = [{
+    match: /^Given I have previously created a password$/, step: (world) => {
+        world.password = "my password";
+    }
+}, {
+    match: /^When I enter my password correctly$/, step: (world) => {
+        world.grantedAccess = world.password === 'my password';
+    }
+}, {
+    match: /^I should be granted access$/, step: (world) => {
+        expect(world.grantedAccess).toBeTruthy();
+    }
+}];
+
+const createWorld = () => ({
+    password: undefined,
+    grantedAccess: false
+});
+
+testRunner<World>(
+    `${__dirname}/features/**/*.feature`,
+    stepDefinitions,
+    createWorld,
+    () => true,
+    { adapter: vitestAdapter }
+);
+```
+
+### Vitest configuration
+Create a `vitest.config.ts` file:
+```ts
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+    test: {
+        include: ['test/runner.ts'],
+        globals: true,
+    },
+});
+```
+
+Note: Vitest must be configured with `globals: true` for the adapter to work correctly.

@@ -23,6 +23,7 @@ import {FeatureContext as PickleFeatureContext} from "./feature-context";
 import {dedent} from "./dedent";
 import {ExecutionContext} from "./execution-context";
 import {ParserRuleContext} from "antlr4ts/ParserRuleContext";
+import {TestAdapter} from "./test-adapter";
 
 type SubSteps = (GivenStepContext | AndGivenStepContext | WhenStepContext | AndWhenStepContext | ThenStepContext | AndStepContext | ButStepContext | ScenarioContext | ScenarioOutlineContext);
 
@@ -37,7 +38,8 @@ export class FeatureFileVisitor<TWorld> extends AbstractParseTreeVisitor<void> i
         private readonly worldFactory: WorldFactory<TWorld>,
         private readonly stepDefinitions: StepDefinition<TWorld>[],
         private tagFilter: (tags: string[]) => boolean,
-        private readonly featureContext: PickleFeatureContext) {
+        private readonly featureContext: PickleFeatureContext,
+        private readonly adapter: TestAdapter) {
         super();
     }
 
@@ -53,7 +55,7 @@ export class FeatureFileVisitor<TWorld> extends AbstractParseTreeVisitor<void> i
             return;
         }
 
-        const describeFunc = isOnly ? describe.only : isSkip ? describe.skip : describe;
+        const describeFunc = isOnly ? this.adapter.describeOnly : isSkip ? this.adapter.describeSkip : this.adapter.describe;
 
         describeFunc(`Feature: ${ctx.multilineText().text.trim()}`, () => {
             const backgroundCtx = ctx.background();
@@ -72,11 +74,11 @@ export class FeatureFileVisitor<TWorld> extends AbstractParseTreeVisitor<void> i
             return;
         }
 
-        const describeFunc = isOnly ? describe.only : isSkip ? describe.skip : describe;
+        const describeFunc = isOnly ? this.adapter.describeOnly : isSkip ? this.adapter.describeSkip : this.adapter.describe;
 
         describeFunc(`Scenario: ${ctx.multilineText().text.trim()}`, () => {
             const worldObj: WorldObject<TWorld> = {} as WorldObject<TWorld>;
-            beforeEach(() => {
+            this.adapter.beforeEach(() => {
                 if (!worldObject) {
                     worldObj.world = this.worldFactory(this.featureContext);
                 }
@@ -98,11 +100,11 @@ export class FeatureFileVisitor<TWorld> extends AbstractParseTreeVisitor<void> i
         }
 
 
-        const describeFunc = isOnly ? describe.only : isSkip ? describe.skip : describe;
+        const describeFunc = isOnly ? this.adapter.describeOnly : isSkip ? this.adapter.describeSkip : this.adapter.describe;
 
         describeFunc(`Background: ${backgroundCtx.multilineText().text.trim()}`, () => {
             const worldObj: WorldObject<TWorld> = {} as WorldObject<TWorld>;
-            beforeEach(() => {
+            this.adapter.beforeEach(() => {
                 worldObj.world = this.worldFactory(this.featureContext);
             })
 
@@ -127,7 +129,7 @@ export class FeatureFileVisitor<TWorld> extends AbstractParseTreeVisitor<void> i
         }
 
 
-        const describeFunc = isOnly ? describe.only : isSkip ? describe.skip : describe;
+        const describeFunc = isOnly ? this.adapter.describeOnly : isSkip ? this.adapter.describeSkip : this.adapter.describe;
 
 
         const cellNames = ctx.examplesBlock().tableHeader().tableRow().cell().map(cell => cell.text.trim());
@@ -142,7 +144,7 @@ export class FeatureFileVisitor<TWorld> extends AbstractParseTreeVisitor<void> i
         const scenarioName = ctx.multilineText().text.trim();
         describeFunc(`Scenario outline: ${scenarioName}`, () => {
             const worldObj: WorldObject<TWorld> = {} as WorldObject<TWorld>;
-            beforeEach(() => {
+            this.adapter.beforeEach(() => {
                 if (!worldObject) {
                     worldObj.world = this.worldFactory(this.featureContext);
                 }
@@ -262,12 +264,10 @@ export class FeatureFileVisitor<TWorld> extends AbstractParseTreeVisitor<void> i
     }
 
     private defineTestStep(name: string, stepCall: (world: TWorld, ...params: string[]) => void, args: string[], steps: SubSteps[], valueMap: Record<string, string> | undefined, worldObject: WorldObject<TWorld>, tags: StepTags, executionContext: ExecutionContext, ctx: ParserRuleContext) {
-        const itFunc = tags.isOnly ? it.only : tags.isSkip ? it.skip : tags.isTodo ? it.todo : tags.isFail ? it.failing : it;
-
         if (tags.isTodo) {
-            itFunc(name);
+            this.adapter.itTodo(name);
         } else {
-
+            const itFunc = tags.isOnly ? this.adapter.itOnly : tags.isSkip ? this.adapter.itSkip : tags.isFail ? this.adapter.itFailing : this.adapter.it;
 
             itFunc(name, () => {
                 try {
@@ -281,10 +281,10 @@ export class FeatureFileVisitor<TWorld> extends AbstractParseTreeVisitor<void> i
     }
 
     private definePrepareStep(name: string, stepCall: (world: TWorld, ...params: string[]) => void, args: string[], steps: SubSteps[], valueMap: Record<string, string> | undefined, worldObject: WorldObject<TWorld>, tags: StepTags, executionContext: ExecutionContext, ctx: ParserRuleContext ) {
-        const describeFunc = tags.isOnly ? describe.only : tags.isSkip ? describe.skip : describe;
+        const describeFunc = tags.isOnly ? this.adapter.describeOnly : tags.isSkip ? this.adapter.describeSkip : this.adapter.describe;
 
         describeFunc(name, () => {
-            beforeEach(() => {
+            this.adapter.beforeEach(() => {
                 try {
                     stepCall(worldObject.world, ...args);
                 } catch (error) {
