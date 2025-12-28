@@ -14,7 +14,7 @@ const compat = new FlatCompat({
 });
 
 export default [{
-    ignores: ["**/node_modules", "**/dist", "**/coverage", "src/grammar"],
+    ignores: ["**/node_modules", "**/dist", "**/coverage", "src/grammar", "jest.config.js"],
 }, ...compat.extends(
     "eslint:recommended",
     "plugin:@typescript-eslint/eslint-recommended",
