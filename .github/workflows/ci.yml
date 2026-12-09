@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build & test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24, 26]
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Install dependencies
+        run: npx --yes yarn@1.22.22 install --frozen-lockfile
+
+      - name: Lint
+        run: npx eslint .
+
+      - name: Build
+        run: npx tsc -p .
+
+      - name: Test
+        run: npx jest --ci
+
+      - name: Audit dependencies
+        run: npx --yes yarn@1.22.22 audit --groups dependencies devDependencies
+
+  release:
+    name: Release to npm
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write      # push the version tag and create the GitHub release
+      issues: write        # comment on released issues
+      pull-requests: write # comment on released pull requests
+      id-token: write      # npm trusted publishing (OIDC) + provenance
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # semantic-release needs the full history and tags
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26 # semantic-release 26 requires Node >= 26.13
+
+      - name: Install dependencies
+        run: npx --yes yarn@1.22.22 install --frozen-lockfile
+
+      - name: Build
+        run: |
+          rm -rf dist
+          npx tsc -p .
+
+      # npm auth uses trusted publishing (OIDC via id-token: write); no NPM_TOKEN needed.
+      # Provenance attestations are generated automatically with trusted publishing.
+      - name: Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          npx --yes
+          -p semantic-release@26
+          -p @semantic-release/npm@13
+          -p @semantic-release/github
+          -p conventional-changelog-conventionalcommits@10
+          semantic-release
